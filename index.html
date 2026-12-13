@@ -20,6 +20,10 @@
     </header>
 
     <section class="tracker-column">
+      <div class="type-choice">
+        <label><input type="radio" name="transport" value="train" checked> Train</label>
+        <label><input type="radio" name="transport" value="bus"> Bus</label>
+      </div>
       <form id="add-train-form" autocomplete="off">
         <div class="fields">
           <label>Train name or number
@@ -48,7 +52,7 @@
       <ul id="train-list"></ul>
     </section>
 
-    <section class="difference-column">
+    <!-- <section class="difference-column">
       <h2>Date difference</h2>
       <div class="panel">
         <div class="fields">
@@ -65,7 +69,37 @@
         </div>
         <div id="difference-result" aria-live="polite"></div>
       </div>
+    </section> -->
+    <section class="difference-column">
+      <h2>Date difference</h2>
+      <div class="panel">
+        <div class="fields">
+          <label>From
+            <input id="start-date" type="date">
+          </label>
+          <label>To
+            <input id="end-date" type="date">
+          </label>
+        </div>
+        <div class="row">
+          <button type="button" id="today-button" class="small-button">From today</button>
+          <span class="error" id="difference-error" role="alert"></span>
+        </div>
+        <div id="difference-result" aria-live="polite"></div>
+
+        <div class="row">
+          <label class="event-name-label">Event name
+            <input id="event-name" placeholder="Cousin's wedding">
+          </label>
+          <button type="button" id="add-event-button" class="main-button">Add To Track</button>
+        </div>
+        <span class="error" id="event-error" role="alert"></span>
+      </div>
+
+      <h2>Your events</h2>
+      <ul id="event-list"></ul>
     </section>
+    <p class="hint">Your entries are saved only in this browser. For current booking rules, check IRCTC for trains and the respective app for buses.</p>
   </main>
 
   <script src="js/script.js"></script>

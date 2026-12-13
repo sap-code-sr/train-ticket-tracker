@@ -386,3 +386,40 @@ dd {
     font-size: 1.6rem;
   }
 }
+
+/* date diff field and event modification */
+.event-name-label {
+  flex: 1;
+}
+
+#event-list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 52rem) and (min-height: 34rem) {
+  .difference-column {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+/* train or bus */
+.type-choice {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.type-choice input {
+  display: inline;
+  width: auto;
+  min-height: 0;
+}
+
+[hidden] {
+  display: none !important;
+}

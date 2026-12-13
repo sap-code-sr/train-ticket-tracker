@@ -1,6 +1,6 @@
 const MILLISECONDS_IN_A_DAY = 24 * 60 * 60 * 1000;
-const TRAINS_KEY = "trains";
-const THEME_KEY = "theme";
+const TRAINS_KEY = "trainTracker_trains";
+const THEME_KEY = "trainTracker_theme";
 
 const themeButton = document.getElementById("theme-button");
 const addTrainForm = document.getElementById("add-train-form");
@@ -138,7 +138,7 @@ function getDifference(startText, endText) {
   if (days < 0) {
     months = months - 1;
     const daysInPreviousMonth = new Date(Date.UTC(endParts[0], endParts[1] - 1, 0)).getUTCDate();
-    days = days + daysInPreviousMonth;
+    days = endParts[2] + Math.max(daysInPreviousMonth - startParts[2], 0);
   }
 
   if (months < 0) {
@@ -167,6 +167,8 @@ function describeDifference(difference) {
 function getTrainStatus(train, todayText) {
   const opensOn = addDays(train.journeyDate, -train.bookingWindow);
 
+  if (train.type === "bus") return getBusStatus(train, todayText);
+
   if (todayText > train.journeyDate) {
     return { opensOn: opensOn, isPast: true, colorClass: "status-done", bigText: "Done", label: "Journey passed" };
   }
@@ -188,6 +190,7 @@ function getTrainStatus(train, todayText) {
 }
 
 function showPreview() {
+  if (getSelectedType() === "bus") return showBusPreview();
   const journeyDate = journeyDateInput.value;
   const bookingWindow = parseInt(bookingWindowInput.value, 10);
 
@@ -225,6 +228,7 @@ function showPreview() {
 }
 
 function buildTicketHtml(train, status, todayText) {
+  if (train.type === "bus") return buildBusTicketHtml(train, status);
   const waitText = !status.isPast && todayText < status.opensOn
     ? describeDifference(getDifference(todayText, status.opensOn))
     : "–";
@@ -270,7 +274,7 @@ function showTrainList() {
   });
 
   if (items.length === 0) {
-    trainListElement.innerHTML = '<li class="empty-message">No trains yet. Add a train and journey date above.</li>';
+    trainListElement.innerHTML = '<li class="empty-message">No journeys yet. Add a train or bus above.</li>';
     return;
   }
 
@@ -286,6 +290,7 @@ addTrainForm.addEventListener("submit", function (event) {
 
   const newTrain = {
     id: Date.now().toString(36),
+    type: getSelectedType(),
     name: trainNameInput.value.trim(),
     route: routeInput.value.trim(),
     journeyDate: journeyDateInput.value,
@@ -366,3 +371,188 @@ journeyDateInput.min = getTodayText();
 startDateInput.value = getTodayText();
 showTrainList();
 showDateDifference();
+
+// date difference field and add event addition
+const EVENTS_KEY = "trainTracker_events";
+const eventNameInput = document.getElementById("event-name");
+const addEventButton = document.getElementById("add-event-button");
+const eventError = document.getElementById("event-error");
+const eventListElement = document.getElementById("event-list");
+
+// Read saved events from the browser
+function loadEvents() {
+  try {
+    const saved = JSON.parse(readFromStorage(EVENTS_KEY));
+    return Array.isArray(saved) ? saved : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+let savedEvents = loadEvents();
+
+// Create the card for one event
+function buildEventHtml(item, todayText) {
+  let bigText = "Done";
+  let label = "Event passed";
+  let colorClass = "status-done";
+  let waitText = "–";
+
+  if (item.date === todayText) {
+    bigText = "Today";
+    label = "Event is today";
+    colorClass = "status-open";
+  } else if (item.date > todayText) {
+    const days = daysBetween(todayText, item.date);
+    bigText = String(days);
+    label = days === 1 ? "day to go" : "days to go";
+    colorClass = days <= 7 ? "status-soon" : "";
+    waitText = describeDifference(getDifference(todayText, item.date));
+  }
+
+  return (
+    '<li class="ticket ' + (item.date < todayText ? "past" : "") + '">' +
+      '<div class="ticket-main">' +
+        '<div class="train-name">' + escapeHtml(item.name) + "</div>" +
+        "<dl>" +
+          "<dt>Date</dt><dd>" + formatDate(item.date) + "</dd>" +
+          "<dt>Wait</dt><dd>" + waitText + "</dd>" +
+        "</dl>" +
+      "</div>" +
+      '<div class="ticket-stub">' +
+        '<div class="big-text ' + colorClass + '">' + bigText + "</div>" +
+        '<div class="status-text ' + colorClass + '">' + label + "</div>" +
+        '<button type="button" class="small-button remove-button" data-id="' + item.id + '">Remove</button>' +
+      "</div>" +
+    "</li>"
+  );
+}
+
+// Show all events: upcoming first, passed ones last
+function showEventList() {
+  const todayText = getTodayText();
+
+  if (savedEvents.length === 0) {
+    eventListElement.innerHTML = '<li class="empty-message">No events yet.</li>';
+    return;
+  }
+
+  const sorted = savedEvents.slice().sort(function (a, b) {
+    const aPast = a.date < todayText;
+    const bPast = b.date < todayText;
+    if (aPast !== bPast) {
+      return aPast ? 1 : -1;
+    }
+    return a.date.localeCompare(b.date);
+  });
+
+  eventListElement.innerHTML = sorted
+    .map(function (item) {
+      return buildEventHtml(item, todayText);
+    })
+    .join("");
+}
+
+addEventButton.addEventListener("click", function () {
+  const name = eventNameInput.value.trim();
+  const date = endDateInput.value;
+
+  if (!name || !date) {
+    eventError.textContent = "Enter an event name and a “To” date.";
+    return;
+  }
+
+  eventError.textContent = "";
+  savedEvents.push({ id: Date.now().toString(36), name: name, date: date });
+  writeToStorage(EVENTS_KEY, JSON.stringify(savedEvents));
+  showEventList();
+  eventNameInput.value = "";
+});
+
+eventListElement.addEventListener("click", function (event) {
+  const button = event.target.closest(".remove-button");
+  if (!button) {
+    return;
+  }
+  savedEvents = savedEvents.filter(function (item) {
+    return item.id !== button.dataset.id;
+  });
+  writeToStorage(EVENTS_KEY, JSON.stringify(savedEvents));
+  showEventList();
+});
+
+showEventList();
+
+// train or bus modification
+function getSelectedType() {
+  return document.querySelector('input[name="transport"]:checked').value;
+}
+
+// A bus is already booked, so only count down to travel
+function getBusStatus(bus, todayText) {
+  const date = bus.journeyDate;
+  if (date < todayText) {
+    return { opensOn: date, isPast: true, colorClass: "status-done", bigText: "Done", label: "Trip completed" };
+  }
+  if (date === todayText) {
+    return { opensOn: date, isPast: false, colorClass: "status-open", bigText: "Today", label: "Travel today" };
+  }
+  const days = daysBetween(todayText, date);
+  return {
+    opensOn: date,
+    isPast: false,
+    colorClass: days <= 7 ? "status-soon" : "",
+    bigText: String(days),
+    label: days === 1 ? "day to travel" : "days to travel"
+  };
+}
+
+function showBusPreview() {
+  const date = journeyDateInput.value;
+  previewBox.hidden = !date;
+  if (!date) return;
+
+  const status = getBusStatus({ journeyDate: date }, getTodayText());
+  previewBox.className = "preview";
+  previewBox.textContent = formatDate(date) + ": " + status.bigText + " – " + status.label;
+}
+
+function buildBusTicketHtml(bus, status) {
+  const route = bus.route ? '<div class="route-text">' + escapeHtml(bus.route) + "</div>" : "";
+
+  return (
+    '<li class="ticket ' + (status.isPast ? "past" : "") + '">' +
+      '<div class="ticket-main">' +
+        '<div class="train-name">🚌 ' + escapeHtml(bus.name) + "</div>" +
+        route +
+        "<dl><dt>Travel</dt><dd>" + formatDate(bus.journeyDate) + "</dd>" +
+        "<dt>Ticket</dt><dd>Booked</dd></dl>" +
+      "</div>" +
+      '<div class="ticket-stub">' +
+        '<div class="big-text ' + status.colorClass + '">' + status.bigText + "</div>" +
+        '<div class="status-text ' + status.colorClass + '">' + status.label + "</div>" +
+        '<button type="button" class="small-button remove-button" data-id="' + bus.id + '">Remove</button>' +
+      "</div>" +
+    "</li>"
+  );
+}
+
+// Change the form when Train or Bus is clicked
+function updateFormForType() {
+  const isBus = getSelectedType() === "bus";
+
+  bookingWindowInput.closest("label").hidden = isBus;
+  bookingWindowInput.disabled = isBus;
+  trainNameInput.closest("label").firstChild.textContent = isBus ? "Bus name" : "Train name or number";
+  journeyDateInput.closest("label").firstChild.textContent = isBus ? "Travel date" : "Journey date";
+  trainNameInput.placeholder = isBus ? "Night bus" : "12627 Karnataka Express";
+  addTrainForm.querySelector(".main-button").textContent = isBus ? "Add bus" : "Add train";
+  addTrainForm.querySelector(".row .hint").hidden = isBus;
+  showPreview();
+}
+
+document.querySelectorAll('input[name="transport"]').forEach(function (radio) {
+  radio.addEventListener("change", updateFormForType);
+});
+
+updateFormForType();
